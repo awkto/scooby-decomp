@@ -319,6 +319,21 @@ static void state_log_frame(void)
 		fflush(g_state_log);
 }
 
+/* SCOOBY_WAVOUT=file.raw: append every frame's samples (s16 stereo, emu_sample_rate()) */
+static void wavout_frame(void)
+{
+	static FILE *f;
+	static int init;
+	if (!init) {
+		init = 1;
+		const char *p = getenv("SCOOBY_WAVOUT");
+		if (p && *p)
+			f = fopen(p, "wb");
+	}
+	if (f && g_audio_frames)
+		fwrite(g_audio, 4, g_audio_frames, f);
+}
+
 void emu_run_frame(void)
 {
 	g_audio_frames = 0;
@@ -331,6 +346,7 @@ void emu_run_frame(void)
 	}
 	render_emu_frame_end(g_frames);
 	state_log_frame();
+	wavout_frame();
 }
 
 long emu_frame_count(void) { return g_frames; }

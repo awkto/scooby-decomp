@@ -85,10 +85,20 @@ void gx_vdp_untimed_end(void)
 unsigned gx_vdp_line_base(void) { return mcycles_vdp; }
 int gx_vdp_vcounter(void) { return v_counter; }
 void gx_vdp_set_vcounter(int v) { v_counter = v; }
-/* nested 68k inside C (#33): the raster advances with the CPU, V counter included */
+/* nested 68k inside C (#33): the raster advances with the CPU, V counter included.
+ * The Z80 interrupt is asserted for the VBlank line only: the frame loop runs the Z80 to the
+ * end of that line and then clears it. Do the same when the CPU leaves the line here, or a
+ * Z80 bus request made later in the C function (pad_read in vblank_main) catches the Z80 up
+ * over several lines with the line still asserted, and the sound driver takes its once-a-frame
+ * interrupt twice: the music then skips ahead at random (2 ticks in ~3 frames of 4). */
 void gx_vdp_follow_cpu_lines(void)
 {
 	while (m68k.cycles >= (int)(mcycles_vdp + MCYCLES_PER_LINE)) {
+		if (Z80.irq_state == ASSERT_LINE) {
+			if (zstate == 1)
+				z80_run(mcycles_vdp + MCYCLES_PER_LINE);
+			Z80.irq_state = CLEAR_LINE;
+		}
 		mcycles_vdp += MCYCLES_PER_LINE;
 		v_counter = (v_counter + 1) % lines_per_frame;
 	}
